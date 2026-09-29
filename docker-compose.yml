@@ -1,0 +1,38 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:7-jammy
+    container_name: smartwarranty-mongo
+    restart: always
+    ports:
+      - '27017:27017'
+    volumes:
+      - mongo-data:/data/db
+    environment:
+      - MONGO_INITDB_DATABASE=smartwarranty
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: smartwarranty-backend
+    restart: always
+    ports:
+      - '5000:5000'
+    environment:
+      - NODE_ENV=production
+      - PORT=5000
+      - MONGO_URI=mongodb://mongodb:27017/smartwarranty
+      - JWT_SECRET=smartwarranty_super_secret_jwt_key_2026_production
+      - JWT_EXPIRE=7d
+      - UPLOAD_PATH=uploads
+      - MAX_FILE_SIZE_MB=10
+      - CORS_ORIGIN=http://localhost:5173
+    volumes:
+      - ./backend/uploads:/app/uploads
+    depends_on:
+      - mongodb
+
+volumes:
+  mongo-data:
