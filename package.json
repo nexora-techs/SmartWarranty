@@ -1,0 +1,21 @@
+{
+  "name": "smartwarranty-monorepo",
+  "version": "1.0.0",
+  "description": "SmartWarranty - Digital Warranty & Product Lifecycle Management System",
+  "scripts": {
+    "start:backend": "npm --prefix backend run dev",
+    "start:frontend": "npm --prefix frontend run dev",
+    "build:frontend": "npm --prefix frontend run build",
+    "test:backend": "npm --prefix backend test"
+  },
+  "keywords": [
+    "warranty",
+    "mongodb",
+    "express",
+    "react",
+    "vite",
+    "tailwind"
+  ],
+  "author": "Nand Chauhan",
+  "license": "ISC"
+}

@@ -1,0 +1,101 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  @apply bg-[#f3faf8] text-slate-900 dark:bg-[#041416] dark:text-teal-50 min-h-screen overflow-x-hidden transition-colors duration-200;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.dark ::-webkit-scrollbar-track {
+  background: #041416;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #134e4a;
+  border-radius: 4px;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #0f766e;
+}
+
+::-webkit-scrollbar-track {
+  background: #e7f5f2;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #99f6e4;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #2dd4bf;
+}
+
+@layer components {
+  .hover-lift {
+    @apply transition-transform duration-300 ease-out will-change-transform;
+  }
+
+  .hover-lift:hover {
+    @apply -translate-y-1;
+  }
+
+  .hover-glow {
+    @apply transition-shadow duration-300;
+  }
+
+  .hover-glow:hover {
+    box-shadow: 0 12px 32px -12px rgb(13 148 136 / 0.45);
+  }
+
+  .dark .hover-glow:hover {
+    box-shadow: 0 16px 40px -14px rgb(45 212 191 / 0.28);
+  }
+
+  .btn-shine {
+    @apply relative overflow-hidden;
+  }
+
+  .btn-shine::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.28) 50%, transparent 65%);
+    transform: translateX(-120%);
+    pointer-events: none;
+  }
+
+  .btn-shine:hover::after {
+    animation: shine 0.65s ease;
+  }
+
+  .nav-item-hover {
+    @apply transition-all duration-200 ease-out;
+  }
+
+  .nav-item-hover:hover {
+    @apply translate-x-0.5;
+  }
+
+  .icon-hover-pop:hover svg {
+    animation: iconPop 0.35s ease;
+  }
+}
+
+@keyframes shine {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+}
+
+@keyframes iconPop {
+  0% { transform: scale(1) rotate(0deg); }
+  40% { transform: scale(1.18) rotate(-8deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
