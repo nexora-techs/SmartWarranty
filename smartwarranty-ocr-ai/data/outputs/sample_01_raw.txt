@@ -1,0 +1,146 @@
+ CGST  56    9.0000     149.00     11.37
+ SGST  66    9.0000     149.00     11.37
+ CGST  56    9.0000    1813.55    138.32
+ SGST  66    9.0000    1813.55    138.32
+ Type  Code  Rate    Total Amt   Tax Amt
+ Tax Summary                             
+ ----------------------------------------
+                                         
+ Txn RefID: 13020555981                  
+ Mobile: 8780616621                      
+ Phone Pe                    INR 23173.05
+                                         
+ Txn Id: RT130205100226008559431302      
+ Card No: xxxxxxxxxxxx2278               
+ QCEGiftVoucher                INR 250.00
+             Payment Details             
+ ----------------------------------------
+ TOTAL:                      INR 23423.05
+ ----------------------------------------
+ India                                   
+ 390002                                  
+ Gujarat-24                              
+ Vadodara                                
+ Navrang socity new Sama road            
+ Near randaldham templ,new Sama road     
+ 102 SHIVSHREY RESIDENCY                 
+ Ship to address:                        
+                                         
+ HSN CODE: 84501100                      
+ 2026-02-13    2026-02-13     2026-02-11
+ 22590.00       21460.50            HDEL
+ 315428           66/56             1/EA
+ K 5S                                    
+ ZPLU - SAMSUNG WM TL 8KG WA80F08E2BTL BL
+ -------------- DELIVERY ----------------
+                                         
+ HSN CODE: 998599                        
+ NA                NA                 NA
+ 149.00          149.00             STOR
+ 282768           66/56             1/EA
+ ZCHGZ - Handling Charges                
+                                         
+ HSN CODE: 998716                        
+ NA                NA                 NA
+ 1909.00         1813.55            STOR
+ 258285           66/56             1/EA
+  TO 24K                                 
+ ZEXW - 1YR ZIP EW WASHING MACHINE TL 17K
+       Invoice No: SLA302377967178       
+ ------------- SELF-PICKUP --------------
+ ----------------------------------------
+ SN/IMEI                                 
+ HSN CODE                                
+ DemoY/N         InstY/N   Delivery Date
+ Price          Total Amt       Del_Type
+ Item Code         Tax               Qty
+ Item Description                        
+ ----------------------------------------
+ Place of Supply: Gujarat-24            
+      pratham09thakur@gmail.com         
+      8780616621                        
+      390002                            
+      Gujarat-24                        
+      Vadodara                          
+      Near randaldham templ,new Sama roa
+      102 SHIVSHREY RESIDENCY           
+      Mr Pratham Thakur                 
+ Bill to address:                        
+ ----------------------------------------
+ Date & Time:10/02/2026 15:33            
+ Created By: Vivek Kumar                 
+ Order Number: SOA302377967178           
+ Till No:1005                            
+ ----------------------------------------
+         GST No: 24AACCV1726H1ZK         
+                     040-46517910        
+       Phone Number : 18005727662/       
+            Vadodara-390002              
+                 Vadodara                
+               Tax Invoice               
+                  Croma                  
+    Infiniti Retail Limited Trading as   
+----------------Page (0) Break----------------
+ ----------------------------------------
+ for repairs or replacement.             
+ carry in products accepted at stores    
+ facilitation charges applicable for all 
+ 8. Please note that there would be      
+ charge : No.                            
+ 7. Whether tax payable on reverse       
+ as per Rule 32(5) of the CGST Rules.    
+ applicable rate on the value determined 
+ 6. Wherever applicable, GST is levied at
+ any kind of warranty.                   
+ exchanged/replaced or covered under     
+ 5. Free Gifts will not be               
+ exchanged for hygiene reasons.          
+ 4. Personal Care products will not be   
+ manufacturer's/brand's warranty items.  
+ the respective manufacturer as per the  
+ Croma will facilitate the service from  
+ manufacturer's brand warranty policy.   
+ service center as per the               
+ serviced by the manufacturer/brand      
+ post-delivery and installation, will be 
+ 3. Any defects arising  in the product  
+ box/packaging.                          
+ manufacturer's undamaged & saleable     
+ accessories and manuals in the original 
+ tears or holes and with all the         
+ returned without any scratches, dents,  
+ 2. The product to be exchanged must be  
+ date mentioned on the Invoice.          
+ for the product will start from the     
+ of demo/installation. Warranty period   
+ are found before, during or at the time 
+ manufacturing or transit defects which  
+ by Croma in case of inherent            
+ Refrigerators etc will only be exchanged
+ Conditioners, Washing Machines,         
+ like LED TVs, Home Theatres, Air        
+ 1. Products that require Home Delivery  
+                                         
+  Exchange Policy / Terms and Conditions 
+                                         
+ ----------------------------------------
+                 Order ID                
+ ----------------------------------------
+              Transaction ID             
+ ----------------------------------------
+     Email:customersupport@croma.com     
+                                         
+          shop at www.croma.com          
+    Buy yourself an electronics life,    
+     Thank you for shopping with us.     
+                                         
+                                         
+    Andheri East, Mumbai 400069,India    
+     7th Floor, Kaledonia,Sahar Road,    
+    Regd. Office - Unit No. 701 & 702,   
+                                         
+       CIN : U31900MH2005PLC158120       
+ ----------------------------------------
+ ----------------------------------------
+ PRICES INCLUSIVE OF ALL TAXES           
+----------------Page (1) Break----------------

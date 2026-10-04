@@ -1,0 +1,21 @@
+{
+  "name": "smartwarranty-ocr-ai",
+  "version": "1.0.0",
+  "description": "Standalone OCR and Information Extraction Engine for SmartWarranty",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "keywords": [
+    "ocr",
+    "smartwarranty"
+  ],
+  "author": "Pratham Thakur",
+  "license": "ISC",
+  "dependencies": {
+    "pdf-parse": "^2.4.5",
+    "pdf2json": "^4.1.0",
+    "tesseract.js": "^7.0.0"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "source_document": "sample_01.pdf",
+  "execution_time_seconds": 0.14,
+  "overall_confidence": 100,
+  "extracted_fields": {
+    "seller_name": "Croma",
+    "product_name": "SAMSUNG WM TL 8KG WA80F08E2BTL BL",
+    "invoice_number": "SLA302377967178",
+    "purchase_date": "2026-02-10",
+    "total_amount": 23423.05,
+    "warranty_period_months": 12,
+    "calculated_expiry_date": "2027-02-10"
+  },
+  "raw_candidates": {
+    "dates": [
+      {
+        "raw_text": "10/02/2026",
+        "normalized_date": "2026-02-10",
+        "priority": "high"
+      },
+      {
+        "raw_text": "2026-02-13",
+        "normalized_date": "2026-02-13",
+        "priority": "medium"
+      },
+      {
+        "raw_text": "2026-02-11",
+        "normalized_date": "2026-02-11",
+        "priority": "medium"
+      }
+    ],
+    "amounts": [
+      {
+        "raw_text": "23423.05",
+        "value": 23423.05
+      },
+      {
+        "raw_text": "23173.05",
+        "value": 23173.05
+      },
+      {
+        "raw_text": "250.00",
+        "value": 250
+      }
+    ],
+    "warranties": [
+      {
+        "raw_text": "1YR",
+        "period_months": 12
+      }
+    ]
+  }
+}
