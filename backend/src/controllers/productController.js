@@ -1,5 +1,9 @@
 const mongoose = require('mongoose');
 const { Product } = require('../models/Product');
+const { Warranty } = require('../models/Warranty');
+const { Service } = require('../models/Service');
+const { Notification } = require('../models/Notification');
+const { Document } = require('../models/Document');
 
 /**
  * @desc    Create a new product
@@ -256,10 +260,26 @@ const deleteProduct = async (req, res, next) => {
       });
     }
 
+    // Cascade delete related warranties, services, and notifications; unlink documents
+    const [warrantyResult, serviceResult, notificationResult] = await Promise.all([
+      Warranty.deleteMany({ productId: id, userId: req.user._id }),
+      Service.deleteMany({ productId: id, userId: req.user._id }),
+      Notification.deleteMany({ productId: id, userId: req.user._id }),
+      Document.updateMany(
+        { productId: id, userId: req.user._id },
+        { $set: { productId: null } }
+      ),
+    ]);
+
     res.status(200).json({
       success: true,
-      message: 'Product deleted successfully',
-      data: { id },
+      message: 'Product and related warranty records deleted successfully',
+      data: {
+        id,
+        deletedWarranties: warrantyResult.deletedCount,
+        deletedServices: serviceResult.deletedCount,
+        deletedNotifications: notificationResult.deletedCount,
+      },
     });
   } catch (error) {
     next(error);

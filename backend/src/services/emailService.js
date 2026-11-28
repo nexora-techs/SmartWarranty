@@ -1,9 +1,29 @@
+const nodemailer = require('nodemailer');
+
 /**
  * Email Notification Service Abstraction
- * Dispatches warranty alert emails when SMTP credentials are provided,
- * or logs structured notifications in development/test environments.
+ * Dispatches warranty alert emails via SMTP (nodemailer) when SMTP credentials are provided,
+ * or logs structured simulated notifications in development/test environments.
  */
 class EmailService {
+  /**
+   * Builds a configured nodemailer SMTP transporter from environment variables.
+   */
+  createTransporter() {
+    const port = parseInt(process.env.SMTP_PORT || '587', 10);
+    const secure = process.env.SMTP_SECURE === 'true' || port === 465;
+
+    return nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port,
+      secure,
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS,
+      },
+    });
+  }
+
   /**
    * Dispatches a warranty expiry alert email to the user
    * @param {Object} options
@@ -42,11 +62,26 @@ class EmailService {
   }
 
   /**
-   * Internal SMTP dispatcher (placeholder for production SMTP transport)
+   * Internal SMTP dispatcher using nodemailer
    */
   async sendSmtpEmail({ to, subject, text }) {
-    // When SMTP is provided in production, nodemailer or sendgrid client executes here
-    return { success: true, to, subject };
+    const transporter = this.createTransporter();
+    const from = process.env.SMTP_FROM || process.env.SMTP_USER;
+
+    const info = await transporter.sendMail({
+      from,
+      to,
+      subject,
+      text,
+    });
+
+    return {
+      success: true,
+      simulated: false,
+      messageId: info.messageId,
+      recipient: to,
+      subject,
+    };
   }
 }
 

@@ -240,6 +240,117 @@ async function runTests() {
     throw new Error('Upcoming expiries ordering failed: Nearest expiry was not first');
   }
 
+  // Test 5: Check NAT Analytics Aggregations (totalAssetValue, categoryBreakdown, expiryTimeline)
+  console.log('\n[Test 5] Checking NAT Analytics aggregations:');
+  if (summary.totalAssetValue !== 3900) {
+    throw new Error(`Expected totalAssetValue 3900, got ${summary.totalAssetValue}`);
+  }
+  const analytics = dataDashA.data.analytics;
+  if (!analytics || !Array.isArray(analytics.categoryBreakdown) || !analytics.expiryTimeline) {
+    throw new Error('Missing analytics.categoryBreakdown or analytics.expiryTimeline');
+  }
+  const elec = analytics.categoryBreakdown.find((c) => c.category === 'Electronics');
+  if (!elec || elec.count !== 3 || elec.totalValue !== 3900) {
+    throw new Error('Electronics category breakdown mismatch');
+  }
+  if (analytics.categoryBreakdown.length !== 1) {
+    throw new Error(`Expected 1 category for User A (tenant isolation), got ${analytics.categoryBreakdown.length}`);
+  }
+  if (
+    analytics.expiryTimeline.within7Days !== 0 ||
+    analytics.expiryTimeline.within30Days !== 1 ||
+    analytics.expiryTimeline.within90Days !== 0 ||
+    analytics.expiryTimeline.beyond90Days !== 1 ||
+    analytics.expiryTimeline.expired !== 1
+  ) {
+    throw new Error(`Expiry timeline mismatch: ${JSON.stringify(analytics.expiryTimeline)}`);
+  }
+  console.log('✔ NAT Analytics fields verified:', analytics);
+
+  // Test 6: Empty user handles zero data gracefully
+  console.log('\n[Test 6] Checking empty user analytics handling:');
+  const resUserC = await fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: 'Empty Dashboard User C',
+      email: 'dash_user_c@example.com',
+      password: 'password123',
+    }),
+  });
+  const tokenC = (await resUserC.json()).data.token;
+
+  const resDashC = await fetch(`${baseUrl}/api/dashboard`, {
+    headers: { Authorization: `Bearer ${tokenC}` },
+  });
+  const dataDashC = await resDashC.json();
+  if (resDashC.status !== 200) throw new Error('Test 6 Failed: Empty user request failed');
+  const sumC = dataDashC.data.summary;
+  const anC = dataDashC.data.analytics;
+  if (
+    sumC.totalProducts !== 0 ||
+    sumC.totalAssetValue !== 0 ||
+    sumC.totalWarranties !== 0 ||
+    anC.categoryBreakdown.length !== 0 ||
+    anC.expiryTimeline.within7Days !== 0 ||
+    anC.expiryTimeline.within30Days !== 0 ||
+    anC.expiryTimeline.within90Days !== 0 ||
+    anC.expiryTimeline.beyond90Days !== 0 ||
+    anC.expiryTimeline.expired !== 0
+  ) {
+    throw new Error(`Empty user analytics mismatch: ${JSON.stringify(dataDashC.data)}`);
+  }
+  console.log('✔ Empty user analytics verified cleanly');
+
+  // Test 7: Verify 7-day and 90-day expiry timeline buckets for User C
+  console.log('\n[Test 7] Checking 7-day and 90-day expiry timeline buckets:');
+  const resProdC = await fetch(`${baseUrl}/api/products`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenC}` },
+    body: JSON.stringify({
+      productName: 'Dyson V15',
+      brand: 'Dyson',
+      category: 'Home Appliances',
+      purchaseDate: '2025-01-01',
+      purchasePrice: 650,
+    }),
+  });
+  const prodC = (await resProdC.json()).data;
+
+  const in5Days = new Date();
+  in5Days.setDate(in5Days.getDate() + 5);
+  await fetch(`${baseUrl}/api/warranties`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenC}` },
+    body: JSON.stringify({
+      productId: prodC._id,
+      warrantyStartDate: '2025-01-01',
+      warrantyEndDate: in5Days.toISOString(),
+    }),
+  });
+
+  const in60Days = new Date();
+  in60Days.setDate(in60Days.getDate() + 60);
+  await fetch(`${baseUrl}/api/warranties`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenC}` },
+    body: JSON.stringify({
+      productId: prodC._id,
+      warrantyStartDate: '2025-01-01',
+      warrantyEndDate: in60Days.toISOString(),
+    }),
+  });
+
+  const resDashC2 = await fetch(`${baseUrl}/api/dashboard`, {
+    headers: { Authorization: `Bearer ${tokenC}` },
+  });
+  const dataDashC2 = await resDashC2.json();
+  const tlC2 = dataDashC2.data.analytics.expiryTimeline;
+  if (tlC2.within7Days !== 1 || tlC2.within90Days !== 1) {
+    throw new Error(`Expected within7Days=1 and within90Days=1, got ${JSON.stringify(tlC2)}`);
+  }
+  console.log('✔ 7-day and 90-day timeline buckets verified:', tlC2);
+
   console.log('\n======================================================');
   console.log(' ALL DASHBOARD AGGREGATION & PIPELINE TESTS PASSED!   ');
   console.log('======================================================\n');

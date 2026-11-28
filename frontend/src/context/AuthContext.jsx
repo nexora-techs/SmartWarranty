@@ -1,7 +1,29 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { authService } from '../api/services';
 
 const AuthContext = createContext(null);
+
+const DEFAULT_USER = {
+  id: 'local-user',
+  name: 'Dhruvil',
+  email: 'user@smartwarranty.app',
+  avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Dhruvil',
+  accountType: 'Personal',
+  emailNotifications: true,
+  pushNotifications: true,
+  reminderDaysBefore: 30,
+};
+
+const formatUser = (backendUser, fallbackAccountType = 'Personal') => ({
+  id: backendUser?._id || backendUser?.id || 'local-user',
+  name: backendUser?.name || 'User',
+  email: backendUser?.email || '',
+  avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(backendUser?.name || 'User')}`,
+  accountType: fallbackAccountType,
+  emailNotifications: true,
+  pushNotifications: true,
+  reminderDaysBefore: 30,
+});
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
@@ -10,135 +32,105 @@ export const AuthProvider = ({ children }) => {
       try {
         return JSON.parse(saved);
       } catch {
-        return null;
+        return DEFAULT_USER;
       }
     }
-    // Default demo profile for instant preview if not logged in
-    return null;
+    return DEFAULT_USER;
   });
 
-  const [isAuthenticated, setIsAuthenticated] = useState(() => {
-    const token = localStorage.getItem('token');
-    const isAuth = localStorage.getItem('sw_is_authenticated');
-    return !!token || isAuth === 'true';
-  });
+  const [isBackendConnected, setIsBackendConnected] = useState(() =>
+    Boolean(localStorage.getItem('token'))
+  );
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authVersion, setAuthVersion] = useState(0);
 
-  const [loading, setLoading] = useState(true);
-
-  // Verify backend session on mount if token exists
+  // Verify existing JWT session on mount if token is present
   useEffect(() => {
-    const verifySession = async () => {
-      const token = localStorage.getItem('token');
-      if (token) {
-        try {
-          const res = await authService.getMe();
-          const backendUser = res.data || res.user;
-          if (backendUser) {
-            const formatted = {
-              id: backendUser._id || backendUser.id,
-              name: backendUser.name || 'User',
-              email: backendUser.email,
-              avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(backendUser.name || 'User')}`,
-              accountType: 'Personal',
-              emailNotifications: true,
-              pushNotifications: true,
-              reminderDaysBefore: 30,
-            };
-            setUser(formatted);
-            setIsAuthenticated(true);
-            localStorage.setItem('sw_user', JSON.stringify(formatted));
-            localStorage.setItem('sw_is_authenticated', 'true');
-          }
-        } catch {
-          // If token verification fails, clear session
-          localStorage.removeItem('token');
-          localStorage.removeItem('sw_user');
-          localStorage.removeItem('sw_is_authenticated');
-          setUser(null);
-          setIsAuthenticated(false);
-        }
-      } else {
-        // Check if there is a saved demo user
-        const saved = localStorage.getItem('sw_user');
-        if (saved) {
-          try {
-            setUser(JSON.parse(saved));
-            setIsAuthenticated(localStorage.getItem('sw_is_authenticated') === 'true');
-          } catch {
-            setUser(null);
-            setIsAuthenticated(false);
-          }
-        }
-      }
-      setLoading(false);
-    };
+    const token = localStorage.getItem('token');
+    if (!token) {
+      setIsBackendConnected(false);
+      return;
+    }
 
-    verifySession();
+    let cancelled = false;
+    setAuthLoading(true);
+    authService
+      .getMe()
+      .then((res) => {
+        if (cancelled) return;
+        const backendUser = res?.data || res?.user;
+        if (backendUser) {
+          const formatted = formatUser(backendUser);
+          setUser(formatted);
+          setIsBackendConnected(true);
+          localStorage.setItem('sw_user', JSON.stringify(formatted));
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        setIsBackendConnected(false);
+        setUser(DEFAULT_USER);
+      })
+      .finally(() => {
+        if (!cancelled) setAuthLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const login = async (email, password) => {
+  const login = useCallback(async (email, password) => {
+    setAuthLoading(true);
     try {
       const res = await authService.login({ email, password });
-      const backendUser = res.data?.user || res.user || res.data;
-      const loggedUser = {
-        id: backendUser?._id || backendUser?.id || 'usr-' + Date.now(),
-        name: backendUser?.name || email.split('@')[0],
-        email: backendUser?.email || email,
-        avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(backendUser?.name || email)}`,
-        accountType: 'Personal',
-        emailNotifications: true,
-        pushNotifications: true,
-        reminderDaysBefore: 30,
-      };
-
-      setUser(loggedUser);
-      setIsAuthenticated(true);
-      localStorage.setItem('sw_user', JSON.stringify(loggedUser));
-      localStorage.setItem('sw_is_authenticated', 'true');
+      const backendUser = res?.data?.user || res?.user || res?.data;
+      const formatted = formatUser(backendUser);
+      setUser(formatted);
+      setIsBackendConnected(true);
+      localStorage.setItem('sw_user', JSON.stringify(formatted));
+      setAuthVersion((v) => v + 1);
       return { success: true };
     } catch (err) {
-      return { success: false, error: err.message || 'Login failed. Please check your credentials.' };
+      return { success: false, error: err.message || 'Login failed. Check your credentials.' };
+    } finally {
+      setAuthLoading(false);
     }
-  };
+  }, []);
 
-  const register = async (name, email, password, accountType = 'Personal') => {
+  const register = useCallback(async (name, email, password) => {
+    setAuthLoading(true);
     try {
       const res = await authService.register({ name, email, password });
-      const backendUser = res.data?.user || res.user || res.data;
-      const newProfile = {
-        id: backendUser?._id || backendUser?.id || 'usr-' + Date.now(),
-        name: backendUser?.name || name || 'User',
-        email: backendUser?.email || email,
-        avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(name || 'User')}`,
-        accountType: accountType || 'Personal',
-        emailNotifications: true,
-        pushNotifications: true,
-        reminderDaysBefore: 30,
-      };
-
-      setUser(newProfile);
-      setIsAuthenticated(true);
-      localStorage.setItem('sw_user', JSON.stringify(newProfile));
-      localStorage.setItem('sw_is_authenticated', 'true');
+      const backendUser = res?.data?.user || res?.user || res?.data;
+      const formatted = formatUser(backendUser);
+      setUser(formatted);
+      setIsBackendConnected(true);
+      localStorage.setItem('sw_user', JSON.stringify(formatted));
+      setAuthVersion((v) => v + 1);
       return { success: true };
     } catch (err) {
       return { success: false, error: err.message || 'Registration failed. Please try again.' };
+    } finally {
+      setAuthLoading(false);
     }
-  };
+  }, []);
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     try {
       await authService.logout();
     } catch {
-      // ignore
+      // ignore network error during logout
     }
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     localStorage.removeItem('sw_user');
-    localStorage.removeItem('sw_is_authenticated');
-    setUser(null);
-    setIsAuthenticated(false);
-  };
+    setUser(DEFAULT_USER);
+    setIsBackendConnected(false);
+    setAuthVersion((v) => v + 1);
+  }, []);
 
   const updateUserProfile = (updatedFields) => {
     setUser((prev) => {
@@ -152,8 +144,11 @@ export const AuthProvider = ({ children }) => {
     <AuthContext.Provider
       value={{
         user,
-        isAuthenticated,
-        loading,
+        isAuthenticated: true,
+        isBackendConnected,
+        authLoading,
+        authVersion,
+        loading: authLoading,
         login,
         register,
         logout,

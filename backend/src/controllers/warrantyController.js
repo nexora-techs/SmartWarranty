@@ -88,7 +88,7 @@ const createWarranty = async (req, res, next) => {
 
     const populatedWarranty = await Warranty.findById(warranty._id).populate(
       'productId',
-      'productName brand category modelNumber'
+      'productName brand category modelNumber serialNumber purchasePrice purchaseDate seller'
     );
 
     res.status(201).json({
@@ -133,7 +133,7 @@ const getWarranties = async (req, res, next) => {
 
     const total = await Warranty.countDocuments(filter);
     const warranties = await Warranty.find(filter)
-      .populate('productId', 'productName brand category modelNumber serialNumber')
+      .populate('productId', 'productName brand category modelNumber serialNumber purchasePrice purchaseDate seller')
       .sort({ warrantyEndDate: 1 })
       .skip(skip)
       .limit(limit);
@@ -173,7 +173,7 @@ const getWarrantyById = async (req, res, next) => {
     const warranty = await Warranty.findOne({
       _id: id,
       userId: req.user._id,
-    }).populate('productId', 'productName brand category modelNumber serialNumber purchaseDate');
+    }).populate('productId', 'productName brand category modelNumber serialNumber purchaseDate purchasePrice seller');
 
     if (!warranty) {
       return res.status(404).json({
@@ -253,7 +253,7 @@ const updateWarranty = async (req, res, next) => {
     const updatedWarranty = await warranty.save();
     const populated = await Warranty.findById(updatedWarranty._id).populate(
       'productId',
-      'productName brand category'
+      'productName brand category modelNumber serialNumber purchasePrice purchaseDate seller'
     );
 
     res.status(200).json({

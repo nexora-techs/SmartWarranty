@@ -2,14 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useWarranty } from '../../context/WarrantyContext';
 import { useTheme } from '../../context/ThemeContext';
-import { useNavigate, NavLink, Link, useLocation } from 'react-router-dom';
+import { NavLink, Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Search, 
   Bell, 
   Plus, 
   Sparkles, 
-  LogOut, 
   Menu, 
   ShieldCheck,
   ChevronDown,
@@ -27,18 +26,24 @@ import {
 } from 'lucide-react';
 
 export const Navbar = ({ onOpenAddModal }) => {
-  const { user, logout } = useAuth();
-  const { warranties, stats, searchTerm, setSearchTerm } = useWarranty();
+  const { user, isBackendConnected } = useAuth();
+  const {
+    warranties,
+    unreadNotificationCount,
+    stats,
+    searchTerm,
+    setSearchTerm,
+  } = useWarranty();
   const { resolvedTheme, toggleThemeMode } = useTheme();
-  const navigate = useNavigate();
   const location = useLocation();
 
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showStorageMenu, setShowStorageMenu] = useState(false);
   const [showMobileSearch, setShowMobileSearch] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [showComingSoonModal, setShowComingSoonModal] = useState(false);
   const [showBackupModal, setShowBackupModal] = useState(false);
+
+  const unreadNotifications = unreadNotificationCount;
 
   // Close mobile menu on route change
   useEffect(() => {
@@ -50,16 +55,8 @@ export const Navbar = ({ onOpenAddModal }) => {
     { label: 'Warranties', path: '/warranties', icon: ShieldCheck, badge: stats.total },
     { label: 'Upload & Vault', path: '/upload', icon: FileUp, aiBadge: true },
     { label: 'Service Centers', path: '/service-centers', icon: MapPin },
-    { label: 'Notifications', path: '/notifications', icon: Bell, comingSoonBadge: true },
+    { label: 'Notifications', path: '/notifications', icon: Bell, unreadBadge: unreadNotifications },
   ];
-
-  const handleNavClick = (e, item) => {
-    if (item.path === '/notifications') {
-      e.preventDefault();
-      setShowComingSoonModal(true);
-      setMobileMenuOpen(false);
-    }
-  };
 
   return (
     <header className="sticky top-0 z-40 bg-white/80 dark:bg-[#041416]/80 border-b border-slate-200/80 dark:border-teal-900/30 backdrop-blur-xl transition-colors duration-200">
@@ -125,10 +122,9 @@ export const Navbar = ({ onOpenAddModal }) => {
                 <NavLink
                   key={item.path}
                   to={item.path}
-                  onClick={(e) => handleNavClick(e, item)}
                   className={({ isActive }) =>
                     `relative px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all duration-200 ${
-                      isActive && !item.comingSoonBadge
+                      isActive
                         ? 'bg-teal-500/10 dark:bg-teal-500/20 text-teal-700 dark:text-teal-300 border border-teal-500/30 shadow-sm'
                         : 'text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-teal-950/40'
                     }`
@@ -137,9 +133,9 @@ export const Navbar = ({ onOpenAddModal }) => {
                   <Icon className="w-4 h-4 shrink-0" />
                   <span>{item.label}</span>
 
-                  {item.comingSoonBadge && (
-                    <span className="px-1.5 py-0.5 text-[9px] font-extrabold bg-teal-500/10 text-teal-600 dark:text-teal-400 rounded-full border border-teal-500/20">
-                      Soon
+                  {item.unreadBadge > 0 && (
+                    <span className="px-1.5 py-0.5 text-[10px] font-extrabold bg-rose-500 text-white rounded-full shadow-sm">
+                      {item.unreadBadge}
                     </span>
                   )}
 
@@ -150,7 +146,7 @@ export const Navbar = ({ onOpenAddModal }) => {
                     </span>
                   )}
 
-                  {item.badge && !item.aiBadge && !item.comingSoonBadge && (
+                  {item.badge && !item.aiBadge && (
                     <span className="px-1.5 py-0.5 text-[10px] font-bold bg-slate-200/80 dark:bg-neutral-800 text-slate-700 dark:text-neutral-300 rounded-full">
                       {item.badge}
                     </span>
@@ -309,7 +305,7 @@ export const Navbar = ({ onOpenAddModal }) => {
                     <p className="text-xs text-slate-500 dark:text-neutral-400 truncate">{user?.email}</p>
                     <div className="mt-2 flex items-center justify-between">
                       <span className="px-2 py-0.5 text-[10px] font-bold bg-teal-500/10 dark:bg-teal-500/20 text-teal-600 dark:text-teal-400 rounded-md">
-                        {user?.accountType || 'Personal Plan'}
+                        {isBackendConnected ? 'Live API Sync' : 'Local / Demo Mode'}
                       </span>
                       <span className="text-[10px] font-medium text-slate-500 dark:text-neutral-400">
                         {warranties.length}/50 Vault
@@ -340,17 +336,6 @@ export const Navbar = ({ onOpenAddModal }) => {
                     <span className="px-1.5 py-0.5 text-[9px] font-extrabold bg-teal-500/15 text-teal-600 dark:text-teal-400 rounded">
                       Soon
                     </span>
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      logout();
-                      navigate('/login');
-                    }}
-                    className="w-full flex items-center gap-2.5 px-4 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors border-t border-slate-100 dark:border-neutral-800/80 mt-1"
-                  >
-                    <LogOut className="w-4 h-4" />
-                    <span>Sign Out</span>
                   </button>
                 </motion.div>
               )}
@@ -386,10 +371,10 @@ export const Navbar = ({ onOpenAddModal }) => {
                   <NavLink
                     key={item.path}
                     to={item.path}
-                    onClick={(e) => handleNavClick(e, item)}
+                    onClick={() => setMobileMenuOpen(false)}
                     className={({ isActive }) =>
                       `flex items-center justify-between p-3 rounded-xl text-xs font-semibold transition-all ${
-                        isActive && !item.comingSoonBadge
+                        isActive
                           ? 'bg-teal-500/15 text-teal-600 dark:text-teal-300 border border-teal-500/30'
                           : 'bg-slate-100/70 dark:bg-neutral-900/60 text-slate-700 dark:text-neutral-300'
                       }`
@@ -400,9 +385,9 @@ export const Navbar = ({ onOpenAddModal }) => {
                       <span>{item.label}</span>
                     </div>
 
-                    {item.comingSoonBadge && (
-                      <span className="px-1.5 py-0.5 text-[9px] font-extrabold bg-teal-500/10 text-teal-600 dark:text-teal-400 rounded-full border border-teal-500/20">
-                        Soon
+                    {item.unreadBadge > 0 && (
+                      <span className="px-1.5 py-0.5 text-[10px] font-extrabold bg-rose-500 text-white rounded-full">
+                        {item.unreadBadge}
                       </span>
                     )}
                   </NavLink>
@@ -440,79 +425,16 @@ export const Navbar = ({ onOpenAddModal }) => {
                 Data Backup (Soon)
               </button>
 
-              <button
-                onClick={() => {
-                  logout();
-                  navigate('/login');
-                }}
-                className="flex items-center gap-2 text-xs font-semibold text-rose-600 dark:text-rose-400"
+              <Link
+                to="/settings"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-neutral-300"
               >
-                <LogOut className="w-4 h-4" />
-                Sign Out
-              </button>
+                <Settings className="w-4 h-4" />
+                Settings
+              </Link>
             </div>
           </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Notifications Coming Soon Modal */}
-      <AnimatePresence>
-        {showComingSoonModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 dark:bg-black/80 backdrop-blur-sm">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="relative w-full max-w-md bg-white dark:bg-[#081e21] border border-slate-200 dark:border-teal-500/30 rounded-3xl shadow-2xl p-6 sm:p-8 overflow-hidden text-center space-y-5"
-            >
-              <div className="absolute -top-20 -right-20 w-48 h-48 bg-teal-500/20 rounded-full blur-3xl pointer-events-none" />
-
-              <button
-                onClick={() => setShowComingSoonModal(false)}
-                className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-xl bg-slate-100 dark:bg-neutral-800/60 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-
-              <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-tr from-teal-500 to-cyan-400 text-white shadow-xl shadow-teal-500/30 animate-bounce">
-                <Rocket className="w-8 h-8" />
-              </div>
-
-              <div>
-                <span className="inline-block px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest bg-teal-500/10 text-teal-600 dark:text-teal-400 rounded-full border border-teal-500/20 mb-2">
-                  Coming Soon
-                </span>
-                <h3 className="text-xl font-extrabold text-slate-900 dark:text-white">
-                  Smart Notifications v2
-                </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-300 mt-2 leading-relaxed">
-                  We are building real-time WhatsApp alerts, SMS push reminders, and direct Google Calendar integration to notify you before any warranty expires!
-                </p>
-              </div>
-
-              <div className="space-y-2 text-left bg-slate-50 dark:bg-neutral-900/60 p-4 rounded-2xl border border-slate-200/80 dark:border-neutral-800 text-xs">
-                <div className="flex items-center gap-2 text-slate-700 dark:text-neutral-300">
-                  <CheckCircle2 className="w-4 h-4 text-teal-500 shrink-0" />
-                  <span>WhatsApp Expiry Reminders</span>
-                </div>
-                <div className="flex items-center gap-2 text-slate-700 dark:text-neutral-300">
-                  <CheckCircle2 className="w-4 h-4 text-teal-500 shrink-0" />
-                  <span>Automated Claim Assistance</span>
-                </div>
-                <div className="flex items-center gap-2 text-slate-700 dark:text-neutral-300">
-                  <CheckCircle2 className="w-4 h-4 text-teal-500 shrink-0" />
-                  <span>Google & Apple Calendar Sync</span>
-                </div>
-              </div>
-
-              <button
-                onClick={() => setShowComingSoonModal(false)}
-                className="w-full py-3 text-xs font-bold rounded-xl bg-gradient-to-r from-teal-600 to-cyan-500 hover:from-teal-500 hover:to-cyan-400 text-white shadow-lg shadow-teal-600/30 transition-all"
-              >
-                Got It!
-              </button>
-            </motion.div>
-          </div>
         )}
       </AnimatePresence>
 

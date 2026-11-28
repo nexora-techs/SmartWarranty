@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { WarrantyCard } from '../components/warranties/WarrantyCard';
 import { WarrantyDetailModal } from '../components/warranties/WarrantyDetailModal';
 import { AddEditWarrantyModal } from '../components/warranties/AddEditWarrantyModal';
+import { WarrantyAnalyticsSection } from '../components/dashboard/WarrantyAnalyticsSection';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { 
@@ -169,6 +170,9 @@ export const DashboardPage = () => {
           </Link>
         </motion.div>
       )}
+
+      {/* NAT Analytics & Coverage Insights */}
+      <WarrantyAnalyticsSection />
 
       {/* Main Grid: Recent Warranties & Quick Actions */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

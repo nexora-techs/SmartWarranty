@@ -124,7 +124,7 @@ const markAllAsRead = async (req, res, next) => {
  */
 const triggerReminderCheck = async (req, res, next) => {
   try {
-    const result = await reminderService.checkWarrantyReminders();
+    const result = await reminderService.checkWarrantyReminders(req.user._id);
 
     res.status(200).json({
       success: true,
@@ -136,9 +136,47 @@ const triggerReminderCheck = async (req, res, next) => {
   }
 };
 
+/**
+ * @desc    Delete a single notification (IDOR Protected)
+ * @route   DELETE /api/notifications/:id
+ * @access  Private
+ */
+const deleteNotification = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid notification ID format',
+      });
+    }
+
+    const notification = await Notification.findOneAndDelete({
+      _id: id,
+      userId: req.user._id,
+    });
+
+    if (!notification) {
+      return res.status(404).json({
+        success: false,
+        message: 'Notification not found',
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Notification deleted successfully',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getNotifications,
   markAsRead,
   markAllAsRead,
   triggerReminderCheck,
+  deleteNotification,
 };

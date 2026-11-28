@@ -202,8 +202,66 @@ async function runTests() {
   });
   if (resVerifyDelete.status !== 404) throw new Error('Verification of deletion failed');
 
+  // Test 10 (BUG-006 Regression): Deleting a product cascades warranties, services, notifications
+  console.log('\n[Test 10] Cascade deletion when deleting a product (BUG-006 regression):');
+  const resCascadeProd = await fetch(`${baseUrl}/api/products`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenA}` },
+    body: JSON.stringify({
+      productName: 'Cascade Test TV',
+      brand: 'LG',
+      category: 'Electronics',
+      purchaseDate: '2026-01-01',
+      purchasePrice: 50000,
+    }),
+  });
+  const cascadeProdId = (await resCascadeProd.json()).data._id;
+
+  await fetch(`${baseUrl}/api/warranties`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenA}` },
+    body: JSON.stringify({
+      productId: cascadeProdId,
+      warrantyStartDate: '2026-01-01',
+      warrantyDuration: 12,
+    }),
+  });
+
+  await fetch(`${baseUrl}/api/services`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenA}` },
+    body: JSON.stringify({
+      productId: cascadeProdId,
+      serviceDate: '2026-02-01',
+      serviceProvider: 'LG Care',
+      serviceCost: 500,
+    }),
+  });
+
+  const resCascadeDel = await fetch(`${baseUrl}/api/products/${cascadeProdId}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${tokenA}` },
+  });
+  const cascadeDelJson = await resCascadeDel.json();
+  if (
+    resCascadeDel.status !== 200 ||
+    cascadeDelJson.data.deletedWarranties !== 1 ||
+    cascadeDelJson.data.deletedServices !== 1
+  ) {
+    throw new Error(`Test 10 Failed: Cascade counts mismatch: ${JSON.stringify(cascadeDelJson)}`);
+  }
+
+  const resRemWar = await fetch(`${baseUrl}/api/warranties?productId=${cascadeProdId}`, {
+    headers: { Authorization: `Bearer ${tokenA}` },
+  });
+  const remWarJson = await resRemWar.json();
+  if (remWarJson.count !== 0) {
+    throw new Error('Test 10 Failed: Orphaned warranty remained after product deletion');
+  }
+  console.log('✔ Cascade deletion of related warranty & service records verified!');
+
   console.log('\n======================================================');
-  console.log(' ALL 9 PRODUCT CRUD & IDOR SECURITY TESTS PASSED!    ');
+  console.log(' ALL 10 PRODUCT CRUD & IDOR SECURITY TESTS PASSED!   ');
   console.log('======================================================\n');
 }
 

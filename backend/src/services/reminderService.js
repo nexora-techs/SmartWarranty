@@ -38,17 +38,27 @@ class ReminderService {
   }
 
   /**
-   * Scans all active and expiring warranties and creates notifications for approaching expiries.
+   * Scans active and expiring warranties (optionally scoped to a single user)
+   * and creates notifications for approaching expiries.
    * Guarantees duplicate prevention using the unique { warrantyId, reminderThreshold } combo.
+   * @param {string|import('mongoose').Types.ObjectId|null} userId
    * @returns {Promise<{ checkedCount: number, notificationsCreated: number }>}
    */
-  async checkWarrantyReminders() {
+  async checkWarrantyReminders(userId = null) {
     let notificationsCreated = 0;
 
     // Find all warranties that are not yet marked as permanently expired with all notifications sent
-    const warranties = await Warranty.find({
+    const query = {
       status: { $in: ['ACTIVE', 'EXPIRING_SOON', 'EXPIRED'] },
-    }).populate('productId', 'productName brand modelNumber');
+    };
+    if (userId) {
+      query.userId = userId;
+    }
+
+    const warranties = await Warranty.find(query).populate(
+      'productId',
+      'productName brand modelNumber'
+    );
 
     for (const warranty of warranties) {
       if (!warranty.warrantyEndDate || !warranty.productId) continue;

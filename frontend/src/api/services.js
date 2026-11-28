@@ -180,6 +180,10 @@ export const notificationService = {
     return await api.put('/notifications/read-all');
   },
 
+  deleteNotification: async (id) => {
+    return await api.delete(`/notifications/${id}`);
+  },
+
   runReminders: async () => {
     return await api.post('/notifications/run-reminders');
   },

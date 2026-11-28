@@ -8,13 +8,16 @@ export const ClaimModal = ({ warranty, isOpen, onClose }) => {
   const [description, setDescription] = useState('');
   const [preferredContact, setPreferredContact] = useState('Email');
   const [submitted, setSubmitted] = useState(false);
+  const [ticketRef, setTicketRef] = useState('');
 
   if (!isOpen || !warranty) return null;
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    const generatedTicket = `#CLM-${Math.floor(100000 + Math.random() * 900000)}`;
+    setTicketRef(generatedTicket);
     setSubmitted(true);
-    showToast(`Claim request for ${warranty.productName} submitted successfully! Reference Ticket: #CLM-${Math.floor(100000 + Math.random() * 900000)}`, 'success');
+    showToast(`Claim request for ${warranty.productName} submitted successfully! Reference Ticket: ${generatedTicket}`, 'success');
   };
 
   return (
@@ -42,7 +45,7 @@ export const ClaimModal = ({ warranty, isOpen, onClose }) => {
             </div>
             <h4 className="text-lg font-bold text-slate-900 dark:text-slate-100">Claim File Submitted!</h4>
             <p className="text-xs text-slate-600 dark:text-slate-400 max-w-xs mx-auto">
-              Your ticket reference <span className="font-mono text-teal-600 dark:text-teal-400">#CLM-894102</span> has been routed to {warranty.brand} Support along with your verified invoice.
+              Your ticket reference <span className="font-mono text-teal-600 dark:text-teal-400">{ticketRef}</span> has been routed to {warranty.brand} Support along with your verified invoice.
             </p>
             <button
               onClick={onClose}

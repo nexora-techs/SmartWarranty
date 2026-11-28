@@ -206,8 +206,110 @@ async function runTests() {
   console.log(`Final Unread Count: ${dataFinalCheck.unreadCount}`);
   if (dataFinalCheck.unreadCount !== 0) throw new Error('Test 7b Failed: Unread count should be 0');
 
+  // Test 8: Delete Notification (IDOR protection + invalid ID + valid delete)
+  console.log('\n[Test 8] Delete Notification & IDOR protection:');
+  const resDeleteInvalid = await fetch(`${baseUrl}/api/notifications/invalid_id`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${tokenA}` },
+  });
+  if (resDeleteInvalid.status !== 400) throw new Error('Test 8a Failed: Expected 400 for invalid ID');
+
+  const resDeleteIdor = await fetch(`${baseUrl}/api/notifications/${notif1Id}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${tokenB}` },
+  });
+  if (resDeleteIdor.status !== 404) throw new Error('Test 8b Failed: IDOR vulnerability on delete');
+
+  const resDeleteA = await fetch(`${baseUrl}/api/notifications/${notif1Id}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${tokenA}` },
+  });
+  if (resDeleteA.status !== 200) throw new Error('Test 8c Failed: Expected 200 on delete');
+
+  const resAfterDelete = await fetch(`${baseUrl}/api/notifications`, {
+    headers: { Authorization: `Bearer ${tokenA}` },
+  });
+  const dataAfterDelete = await resAfterDelete.json();
+  if (dataAfterDelete.count !== 1) throw new Error('Test 8d Failed: Expected 1 notification remaining');
+
+  // Test 9 (BUG-007 & BUG-005 Regression): User-scoped run-reminders + nodemailer SMTP path
+  console.log('\n[Test 9] User-scoped reminder scan & SMTP transporter dispatch:');
+  const resProdB = await fetch(`${baseUrl}/api/products`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenB}` },
+    body: JSON.stringify({
+      productName: 'User B Expiring Item',
+      brand: 'Sony',
+      category: 'Electronics',
+      purchaseDate: '2025-01-01',
+    }),
+  });
+  const prodB = (await resProdB.json()).data;
+
+  const expB = new Date();
+  expB.setDate(expB.getDate() + 3);
+  await fetch(`${baseUrl}/api/warranties`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenB}` },
+    body: JSON.stringify({
+      productId: prodB._id,
+      warrantyStartDate: '2025-01-01',
+      warrantyEndDate: expB.toISOString(),
+    }),
+  });
+
+  // User A running reminders must only scan User A's 3 warranties (must NOT scan or notify User B's warranty)
+  const resScanUserA = await fetch(`${baseUrl}/api/notifications/run-reminders`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tokenA}` },
+  });
+  const scanUserA = await resScanUserA.json();
+  if (scanUserA.data.checkedCount !== 3 || scanUserA.data.notificationsCreated !== 1) {
+    throw new Error(`Test 9a Failed: Expected User A scoped scan (3, 1), got ${JSON.stringify(scanUserA.data)}`);
+  }
+  const resCheckUserB = await fetch(`${baseUrl}/api/notifications`, {
+    headers: { Authorization: `Bearer ${tokenB}` },
+  });
+  const checkUserB = await resCheckUserB.json();
+  if (checkUserB.count !== 0) {
+    throw new Error('Test 9a Failed: User A reminder scan leaked notification to User B');
+  }
+
+  // Verify emailService SMTP transporter path via nodemailer stub
+  const emailService = require('./src/services/emailService');
+  const origCreate = emailService.createTransporter.bind(emailService);
+  const origEnv = { ...process.env };
+  let capturedMail = null;
+  process.env.SMTP_HOST = 'smtp.example.test';
+  process.env.SMTP_USER = 'alerts@example.test';
+  process.env.SMTP_PASS = 'secret';
+  emailService.createTransporter = () => ({
+    sendMail: async (mail) => {
+      capturedMail = mail;
+      return { messageId: 'msg-test-001' };
+    },
+  });
+  const smtpResult = await emailService.sendWarrantyAlert({
+    to: 'user@example.test',
+    userName: 'Test User',
+    productName: 'LG OLED G3 TV',
+    daysRemaining: 3,
+    status: 'EXPIRING_SOON',
+  });
+  emailService.createTransporter = origCreate;
+  process.env = origEnv;
+  if (
+    smtpResult.simulated !== false ||
+    smtpResult.messageId !== 'msg-test-001' ||
+    !capturedMail ||
+    capturedMail.to !== 'user@example.test'
+  ) {
+    throw new Error('Test 9b Failed: SMTP dispatch did not execute via nodemailer transporter');
+  }
+  console.log('✔ User-scoped reminder scan & nodemailer SMTP dispatch verified!');
+
   console.log('\n======================================================');
-  console.log(' ALL 7 NOTIFICATION & REMINDER LOGIC TESTS PASSED!   ');
+  console.log(' ALL 9 NOTIFICATION & REMINDER LOGIC TESTS PASSED!   ');
   console.log('======================================================\n');
 }
 
