@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const http = require('http');
+const fs = require('fs');
+const path = require('path');
 const app = require('./src/app');
 
 let mongod;
@@ -8,7 +10,7 @@ let server;
 let baseUrl;
 
 async function runTests() {
-  console.log('--- Starting Phase 6 OCR/AI Integration Abstraction Tests ---');
+  console.log('--- Starting OCR/AI Integration & Idempotency Tests ---');
 
   mongod = await MongoMemoryServer.create();
   const uri = mongod.getUri();
@@ -44,7 +46,7 @@ async function runTests() {
   });
   const tokenB = (await resUserB.json()).data.token;
 
-  // Step 1: User A uploads an Apple invoice PDF
+  // Step 1: User A uploads a simulated Apple invoice PDF (legacy fixture)
   const form = new FormData();
   const invoiceBlob = new Blob(['%PDF-1.4 Simulated Apple store retail invoice content'], {
     type: 'application/pdf',
@@ -100,13 +102,13 @@ async function runTests() {
   console.log(`Status: ${resForeignConfirm.status}`);
   if (resForeignConfirm.status !== 404) throw new Error('Test 3 Failed');
 
-  // Test 4: User A reviews, adjusts, and confirms extracted information (Human-in-the-loop verification)
+  // Test 4: User A reviews, adjusts, and confirms extracted information
   console.log('\n[Test 4] User A confirms verified invoice data:');
   const verifiedPayload = {
     ...dataOcr.data.extractedData,
-    productName: 'MacBook Pro 16 M3 Max', // User corrected model
+    productName: 'MacBook Pro 16 M3 Max',
     purchasePrice: 2499,
-    warrantyDuration: 24, // 2-year warranty
+    warrantyDuration: 24,
     category: 'Computers & Laptops',
     serialNumber: 'SN-APPLE-VERIFIED-99',
   };
@@ -143,8 +145,70 @@ async function runTests() {
     throw new Error('Test 5 Failed: Document was not linked to created product');
   }
 
+  // Test 6: Reject unsupported MIME type upload -> 400
+  console.log('\n[Test 6] Reject unsupported MIME type upload:');
+  const badForm = new FormData();
+  badForm.append('file', new Blob(['#!/bin/bash'], { type: 'application/x-sh' }), 'script.sh');
+  const resBadUpload = await fetch(`${baseUrl}/api/documents/upload`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tokenA}` },
+    body: badForm,
+  });
+  console.log(`Status: ${resBadUpload.status}`);
+  if (resBadUpload.status !== 400) throw new Error('Test 6 Failed: Expected 400 for unsupported MIME type');
+
+  // Test 7: Idempotent confirmation guard -> 409 on duplicate confirm
+  console.log('\n[Test 7] Duplicate confirmation idempotency check:');
+  const resDupConfirm = await fetch(`${baseUrl}/api/documents/${documentId}/ocr/confirm`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${tokenA}`,
+    },
+    body: JSON.stringify(verifiedPayload),
+  });
+  console.log(`Status: ${resDupConfirm.status}`);
+  if (resDupConfirm.status !== 409) throw new Error('Test 7 Failed: Expected 409 on duplicate confirmation');
+
+  // Test 8: Corrupt PDF uploaded with autoExtract=true -> 422 (never reports false success)
+  console.log('\n[Test 8] Corrupt PDF handling via in-memory autoExtract:');
+  const corruptForm = new FormData();
+  corruptForm.append(
+    'file',
+    new Blob(['CORRUPT_BINARY_PAYLOAD_WITHOUT_PDF_HEADER'], { type: 'application/pdf' }),
+    'corrupt_invoice.pdf'
+  );
+  const resCorrupt = await fetch(`${baseUrl}/api/documents/upload?autoExtract=true`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tokenA}` },
+    body: corruptForm,
+  });
+  console.log(`Status: ${resCorrupt.status}`);
+  if (resCorrupt.status !== 422) throw new Error('Test 8 Failed: Expected 422 for corrupt PDF');
+
+  // Test 9: Real Croma PDF end-to-end test (if smartwarranty-ocr-ai/data/samples/sample_01.pdf exists)
+  const samplePdfPath = path.resolve(__dirname, '../smartwarranty-ocr-ai/data/samples/sample_01.pdf');
+  if (fs.existsSync(samplePdfPath)) {
+    console.log('\n[Test 9] Real Croma sample_01.pdf upload + OCR extraction:');
+    const tStart = Date.now();
+    const realForm = new FormData();
+    const pdfBytes = fs.readFileSync(samplePdfPath);
+    realForm.append('file', new Blob([pdfBytes], { type: 'application/pdf' }), 'sample_01.pdf');
+    const resReal = await fetch(`${baseUrl}/api/documents/upload?autoExtract=true`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${tokenA}` },
+      body: realForm,
+    });
+    const realJson = await resReal.json();
+    const elapsedSec = ((Date.now() - tStart) / 1000).toFixed(3);
+    console.log(`Status: ${resReal.status}, Time: ${elapsedSec}s, Extracted:`, realJson.data.extractedData);
+    if (resReal.status !== 201 || !realJson.data.extractedData.purchaseDate) {
+      throw new Error('Test 9 Failed: Real PDF extraction failed');
+    }
+  }
+
   console.log('\n======================================================');
-  console.log(' ALL 5 OCR / AI INTEGRATION & CONFIRM TESTS PASSED!   ');
+  console.log(' ALL 9 OCR / AI INTEGRATION & CONFIRM TESTS PASSED!   ');
   console.log('======================================================\n');
 }
 
