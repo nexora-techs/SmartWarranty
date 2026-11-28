@@ -27,6 +27,45 @@ function extractDigitalTextFromPdfBuffer(buffer) {
 }
 
 /**
+ * Secondary fast digital-text extractor using pdfjs-dist.
+ * Handles valid digital PDFs whose XRef stream headers cause pdf2json to throw.
+ */
+async function extractDigitalTextWithPdfJs(buffer) {
+  const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const loadingTask = pdfjsLib.getDocument({
+    data: new Uint8Array(buffer),
+    useSystemFonts: true,
+    disableFontFace: true,
+  });
+  const pdfDoc = await loadingTask.promise;
+  const allLines = [];
+
+  for (let i = 1; i <= pdfDoc.numPages; i++) {
+    const page = await pdfDoc.getPage(i);
+    const content = await page.getTextContent();
+
+    let currentY = null;
+    let currentLine = [];
+
+    for (const item of content.items) {
+      if (!item.str) continue;
+      const y = Array.isArray(item.transform) ? Math.round(item.transform[5]) : currentY;
+      if (currentY !== null && y !== null && Math.abs(y - currentY) > 3) {
+        allLines.push(currentLine.join(' ').trim());
+        currentLine = [];
+      }
+      currentY = y;
+      currentLine.push(item.str);
+    }
+    if (currentLine.length > 0) {
+      allLines.push(currentLine.join(' ').trim());
+    }
+  }
+
+  return allLines.filter(Boolean).join('\n').trim();
+}
+
+/**
  * Renders PDF pages to PNG buffers using pdfjs-dist + @napi-rs/canvas and runs Tesseract OCR.
  * Used only when a PDF has no embedded digital text layer (scanned/image-based PDF).
  */
@@ -87,13 +126,26 @@ async function ocrScannedPdfBuffer(buffer) {
 
 async function extractTextFromPdfBuffer(buffer) {
   let rawText = '';
+  let pdf2JsonError = null;
+
   try {
     rawText = await extractDigitalTextFromPdfBuffer(buffer);
   } catch (parseErr) {
-    // Check if header is even a valid PDF before attempting scanned fallback
+    pdf2JsonError = parseErr;
     const header = buffer.subarray(0, 8).toString('latin1');
     if (!header.startsWith('%PDF-')) {
       throw new Error(`Invalid or corrupt PDF document: ${parseErr.message}`);
+    }
+  }
+
+  // Fast digital text fallback via pdfjs-dist before engaging image rendering + Tesseract OCR
+  if (rawText.replace(/\s+/g, '').length < 20) {
+    try {
+      rawText = await extractDigitalTextWithPdfJs(buffer);
+    } catch (pdfJsErr) {
+      if (pdf2JsonError) {
+        throw new Error(`Invalid or corrupt PDF document: ${pdfJsErr.message}`);
+      }
     }
   }
 
@@ -105,7 +157,7 @@ async function extractTextFromPdfBuffer(buffer) {
     };
   }
 
-  // Digital text layer is empty/sparse -> attempt scanned PDF page rendering + Tesseract OCR
+  // Digital text layer is empty/sparse -> render pages and run Tesseract OCR
   try {
     return await ocrScannedPdfBuffer(buffer);
   } catch (scannedErr) {

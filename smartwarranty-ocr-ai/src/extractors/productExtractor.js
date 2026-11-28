@@ -30,10 +30,10 @@ const KNOWN_BRANDS = [
 ];
 
 const CATEGORY_RULES = [
+  { category: 'Home Appliances', keywords: /\b(washing\s*machine|\bwm\b|front\s*load|top\s*load|refrigerator|fridge|air\s*conditioner|\bac\b|microwave|oven|dishwasher|geyser|water\s*purifier|vacuum|mixer|grinder|iron)\b/i },
   { category: 'Computers & Laptops', keywords: /\b(laptop|macbook|notebook|ultrabook|desktop|monitor|keyboard|mouse|ssd|router|printer|thinkpad|inspiron|pavilion|ideapad|zenbook|vivobook)\b/i },
-  { category: 'Mobile & Tablets', keywords: /\b(iphone|smartphone|mobile|phone|ipad|tablet|galaxy\s*s\d+|oneplus|pixel|redmi|realme)\b/i },
   { category: 'Audio & Video', keywords: /\b(tv|television|oled|qled|bravia|soundbar|speaker|headphone|earbuds|airpods|home\s*theatre|projector)\b/i },
-  { category: 'Home Appliances', keywords: /\b(refrigerator|fridge|washing\s*machine|air\s*conditioner|\bac\b|microwave|oven|dishwasher|geyser|water\s*purifier|vacuum|mixer|grinder|iron)\b/i },
+  { category: 'Mobile & Tablets', keywords: /\b(iphone|smartphone|handset|ipad|tablet|galaxy\s*s\d+|oneplus|pixel|redmi|realme)\b/i },
   { category: 'Fitness & Sports', keywords: /\b(watch|smartwatch|fitbit|garmin|treadmill|cycle)\b/i },
   { category: 'Automotive', keywords: /\b(car|bike|tyre|dashcam|helmet|battery)\b/i },
   { category: 'Furniture', keywords: /\b(chair|desk|table|sofa|mattress|bed)\b/i },
@@ -91,7 +91,7 @@ export function extractSellerAndProduct(text) {
   }
 
   const serialMatch = text.match(/(?:Serial\s*(?:No|Number|#)|S\/N|IMEI(?:\s*No)?)[\s.:#-]+([A-Z0-9\-]{5,30})/i);
-  if (serialMatch) {
+  if (serialMatch && !/^(?:SELF-PICKUP|NA|N\/A|NONE|HSN|CODE)$/i.test(serialMatch[1].trim())) {
     serialNumber = serialMatch[1].trim();
   }
 
@@ -120,7 +120,11 @@ export function extractSellerAndProduct(text) {
     if (detectedProduct) break;
   }
 
-  const category = inferCategory(`${detectedProduct || ''} ${text.slice(0, 1500)}`);
+  // Classify primarily from the extracted product name first; fall back to body text only if needed
+  let category = detectedProduct ? inferCategory(detectedProduct) : 'Other';
+  if (category === 'Other') {
+    category = inferCategory(text.slice(0, 1500));
+  }
 
   return {
     storeName: detectedSeller,

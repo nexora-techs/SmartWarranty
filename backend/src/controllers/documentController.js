@@ -348,7 +348,11 @@ const confirmOcrData = async (req, res, next) => {
           ? Number(purchasePrice)
           : 0;
     const resolvedSeller = String(storeName || seller || '').trim();
-    const resolvedDuration = parseInt(warrantyPeriodMonths ?? warrantyDuration, 10) || 12;
+    const rawDurationInput =
+      warrantyDuration !== undefined && warrantyDuration !== null
+        ? warrantyDuration
+        : warrantyPeriodMonths;
+    const resolvedDuration = parseInt(rawDurationInput, 10) || 12;
 
     if (isNaN(resolvedPrice) || resolvedPrice < 0) {
       return res.status(400).json({

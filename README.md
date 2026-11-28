@@ -129,3 +129,37 @@ To connect Google Gemini AI or Tesseract:
 
 ## 📬 Postman API Collection
 Import `backend/SmartWarranty.postman_collection.json` into Postman to test all 24+ REST endpoints with pre-configured environment variables and Bearer tokens.
+
+## OCR & AI Invoice Extraction Module (`smartwarranty-ocr-ai`)
+
+SmartWarranty includes an integrated, deterministic-first invoice extraction engine (`smartwarranty-ocr-ai`) connected to the Express backend (`backend/src/services/ocrService.js`) and React confirmation modal (`AddEditWarrantyModal.jsx`).
+
+### Pipeline Architecture
+1. **Upload & Validation:** Multer (`memoryStorage`, 10 MB limit) validates MIME types (`application/pdf`, `image/jpeg`, `image/png`, `image/webp`).
+2. **Text & Image Extraction:**
+   - **Digital PDFs:** Extracted in-memory via `pdf2json`.
+   - **Scanned / Image-Only PDFs:** Automatically detected when embedded text is empty; renders up to 2 pages via `pdfjs-dist` + `@napi-rs/canvas` and runs `Tesseract.js` OCR (returning a structured `422` error if no readable text exists).
+   - **Images (PNG/JPG/WEBP):** Processed via `Tesseract.js`.
+3. **Deterministic Indian Invoice Parsing:**
+   - Normalizes Indian date formats (`DD/MM/YYYY`, `DD-MMM-YYYY`) to `YYYY-MM-DD` while distinguishing purchase dates from explicit expiry dates.
+   - Extracts INR grand totals (`₹`, `INR`, `Rs.`) while excluding subtotals, CGST/SGST/IGST lines, and discounts.
+   - Identifies retailer/store name, brand, product name, serial number, invoice number, warranty duration, and maps categories strictly to the `Product` Mongoose schema enum.
+4. **Optional Gemini AI Fallback (`@google/genai`):**
+   - Activated only when `GEMINI_API_KEY` is configured in `.env` and deterministic extraction misses core fields.
+   - Treats OCR text as untrusted data inside delimited tags with strict JSON schema validation.
+5. **Human-in-the-Loop Confirmation:**
+   - Users review and edit extracted fields in the UI before calling `POST /api/documents/:id/ocr/confirm`, which atomically creates the `Product` and `Warranty` records and prevents duplicate confirmation (`409 Conflict`).
+
+### Environment Variables (`backend/.env`)
+```env
+NODE_ENV=development
+PORT=5000
+BASE_URL=http://localhost:5000
+CLIENT_URL=http://localhost:5173
+MONGODB_URI=mongodb://localhost:27017/smartwarranty
+JWT_SECRET=your_jwt_secret_here
+JWT_EXPIRES_IN=7d
+
+# Optional: Enable Gemini AI fallback for unstructured invoices
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-2.5-flash
