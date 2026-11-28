@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const { Document } = require('../models/Document');
-const { Product } = require('../models/Product');
+const { Product, productCategories } = require('../models/Product');
 const { Warranty } = require('../models/Warranty');
 const storageService = require('../config/cloud');
 const ocrService = require('../services/ocrService');
@@ -8,6 +8,7 @@ const { calculateEndDate, determineWarrantyStatus } = require('../utils/dateUtil
 
 /**
  * @desc    Upload a document (invoice, warranty card, bill, etc.)
+ *          Optionally runs in-memory OCR immediately when autoExtract=true using req.file.buffer.
  * @route   POST /api/documents/upload
  * @access  Private
  */
@@ -21,8 +22,8 @@ const uploadDocument = async (req, res, next) => {
     }
 
     const { productId, documentType } = req.body;
+    const autoExtract = req.query.autoExtract === 'true' || req.body.autoExtract === 'true';
 
-    // If productId is provided, verify product exists and belongs to the user
     let validProductId = null;
     if (productId) {
       if (!mongoose.Types.ObjectId.isValid(productId)) {
@@ -46,13 +47,9 @@ const uploadDocument = async (req, res, next) => {
       validProductId = product._id;
     }
 
-    // Normalize document type
     const normalizedType = documentType ? documentType.toUpperCase().trim() : 'INVOICE';
-
-    // Upload file via decoupled storage abstraction
     const { fileUrl, fileKey } = await storageService.upload(req.file);
 
-    // Save document metadata in MongoDB
     const document = await Document.create({
       userId: req.user._id,
       productId: validProductId,
@@ -62,17 +59,42 @@ const uploadDocument = async (req, res, next) => {
       fileKey,
       mimeType: req.file.mimetype,
       fileSize: req.file.size,
-      ocrStatus: 'PENDING',
+      ocrStatus: autoExtract ? 'PROCESSING' : 'PENDING',
     });
+
+    if (autoExtract) {
+      try {
+        const extractedData = await ocrService.processDocument(document, req.file.buffer);
+        document.ocrStatus = 'COMPLETED';
+        document.extractedData = extractedData;
+        await document.save();
+      } catch (ocrErr) {
+        document.ocrStatus = 'FAILED';
+        document.extractedData = { error: ocrErr.message };
+        await document.save();
+
+        return res.status(422).json({
+          success: false,
+          message: ocrErr.message || 'Unable to extract text from uploaded invoice',
+          data: {
+            documentId: document._id,
+            fileName: document.fileName,
+            ocrStatus: 'FAILED',
+          },
+        });
+      }
+    }
 
     const populated = await Document.findById(document._id).populate(
       'productId',
       'productName brand category'
     );
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
-      message: 'Document uploaded successfully',
+      message: autoExtract
+        ? 'Document uploaded and OCR extracted successfully'
+        : 'Document uploaded successfully',
       data: populated,
     });
   } catch (error) {
@@ -189,10 +211,7 @@ const deleteDocument = async (req, res, next) => {
       });
     }
 
-    // Delete physical file from storage provider
     await storageService.delete(document.fileKey);
-
-    // Delete record from database
     await document.deleteOne();
 
     res.status(200).json({
@@ -233,7 +252,6 @@ const triggerOcr = async (req, res, next) => {
       });
     }
 
-    // Update status to processing
     document.ocrStatus = 'PROCESSING';
     await document.save();
 
@@ -244,20 +262,30 @@ const triggerOcr = async (req, res, next) => {
       document.extractedData = extractedData;
       await document.save();
 
-      res.status(200).json({
+      return res.status(200).json({
         success: true,
         message: 'Document OCR processed successfully. Please review extracted information.',
         data: {
           documentId: document._id,
           fileName: document.fileName,
+          fileUrl: document.fileUrl,
           ocrStatus: document.ocrStatus,
           extractedData: document.extractedData,
         },
       });
     } catch (err) {
       document.ocrStatus = 'FAILED';
+      document.extractedData = { error: err.message };
       await document.save();
-      throw err;
+
+      return res.status(422).json({
+        success: false,
+        message: err.message || 'Unable to extract text from document',
+        data: {
+          documentId: document._id,
+          ocrStatus: 'FAILED',
+        },
+      });
     }
   } catch (error) {
     next(error);
@@ -265,7 +293,7 @@ const triggerOcr = async (req, res, next) => {
 };
 
 /**
- * @desc    Verify & Confirm OCR extracted data to create/link Product and Warranty
+ * @desc    Idempotently Verify & Confirm OCR extracted data to create/link Product and Warranty
  * @route   POST /api/documents/:id/ocr/confirm
  * @access  Private
  */
@@ -280,18 +308,6 @@ const confirmOcrData = async (req, res, next) => {
       });
     }
 
-    const document = await Document.findOne({
-      _id: id,
-      userId: req.user._id,
-    });
-
-    if (!document) {
-      return res.status(404).json({
-        success: false,
-        message: 'Document not found',
-      });
-    }
-
     const {
       productName,
       brand,
@@ -300,12 +316,15 @@ const confirmOcrData = async (req, res, next) => {
       serialNumber,
       purchaseDate,
       purchasePrice,
+      price,
       seller,
+      storeName,
       warrantyDuration,
+      warrantyPeriodMonths,
       warrantyType,
+      notes,
     } = req.body;
 
-    // Required field validation for final product creation
     if (!productName || !brand || !purchaseDate) {
       return res.status(400).json({
         success: false,
@@ -321,49 +340,113 @@ const confirmOcrData = async (req, res, next) => {
       });
     }
 
-    // 1. Create Product
-    const product = await Product.create({
-      userId: req.user._id,
-      productName: productName.trim(),
-      brand: brand.trim(),
-      category: category || 'Other',
-      modelNumber: modelNumber || '',
-      serialNumber: serialNumber || '',
-      purchaseDate: validPurchaseDate,
-      purchasePrice: purchasePrice !== undefined ? Number(purchasePrice) : 0,
-      seller: seller || '',
-      description: `Auto-created from invoice document: ${document.fileName}`,
-    });
+    const resolvedCategory = productCategories.includes(category) ? category : 'Other';
+    const resolvedPrice =
+      price !== undefined && price !== null
+        ? Number(price)
+        : purchasePrice !== undefined && purchasePrice !== null
+          ? Number(purchasePrice)
+          : 0;
+    const resolvedSeller = String(storeName || seller || '').trim();
+    const resolvedDuration = parseInt(warrantyPeriodMonths ?? warrantyDuration, 10) || 12;
 
-    // 2. Calculate Warranty Details & Create Warranty
-    const durationMonths = parseInt(warrantyDuration, 10) || 12;
-    const warrantyEndDate = calculateEndDate(validPurchaseDate, durationMonths);
-    const status = determineWarrantyStatus(warrantyEndDate);
+    if (isNaN(resolvedPrice) || resolvedPrice < 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Purchase price cannot be negative',
+      });
+    }
 
-    const warranty = await Warranty.create({
-      userId: req.user._id,
-      productId: product._id,
-      warrantyStartDate: validPurchaseDate,
-      warrantyEndDate,
-      warrantyDuration: durationMonths,
-      warrantyType: warrantyType || 'Standard Manufacturer',
-      status,
-      notes: `Verified from invoice: ${document.fileName}`,
-    });
+    if (resolvedDuration < 1 || resolvedDuration > 120) {
+      return res.status(400).json({
+        success: false,
+        message: 'Warranty duration must be between 1 and 120 months',
+      });
+    }
 
-    // 3. Associate document with the created product
-    document.productId = product._id;
-    await document.save();
+    // 1. Check ownership first so unauthorized/missing docs always return 404
+    const existingDoc = await Document.findOne({ _id: id, userId: req.user._id });
+    if (!existingDoc) {
+      return res.status(404).json({
+        success: false,
+        message: 'Document not found',
+      });
+    }
 
-    res.status(201).json({
-      success: true,
-      message: 'Product and Warranty successfully created and linked to invoice document',
-      data: {
-        product,
-        warranty,
-        documentId: document._id,
+    // 2. Atomically acquire confirmation lock (prevents race-condition duplicates)
+    const lockedDoc = await Document.findOneAndUpdate(
+      {
+        _id: id,
+        userId: req.user._id,
+        productId: null,
+        'extractedData.__confirmLock': { $ne: true },
       },
-    });
+      {
+        $set: { 'extractedData.__confirmLock': true },
+      },
+      { new: true }
+    );
+
+    if (!lockedDoc) {
+      return res.status(409).json({
+        success: false,
+        message: 'This invoice has already been confirmed and linked to a product.',
+      });
+    }
+
+    try {
+      const product = await Product.create({
+        userId: req.user._id,
+        productName: String(productName).trim(),
+        brand: String(brand).trim(),
+        category: resolvedCategory,
+        modelNumber: String(modelNumber || '').trim(),
+        serialNumber: String(serialNumber || '').trim(),
+        purchaseDate: validPurchaseDate,
+        purchasePrice: resolvedPrice,
+        seller: resolvedSeller,
+        description: notes || `Auto-created from invoice document: ${lockedDoc.fileName}`,
+      });
+
+      const warrantyEndDate = calculateEndDate(validPurchaseDate, resolvedDuration);
+      const status = determineWarrantyStatus(warrantyEndDate);
+
+      const warranty = await Warranty.create({
+        userId: req.user._id,
+        productId: product._id,
+        warrantyStartDate: validPurchaseDate,
+        warrantyEndDate,
+        warrantyDuration: resolvedDuration,
+        warrantyType: warrantyType || 'Standard Manufacturer',
+        status,
+        notes: notes || `Verified from invoice: ${lockedDoc.fileName}`,
+      });
+
+      await Document.updateOne(
+        { _id: lockedDoc._id },
+        {
+          $set: { productId: product._id },
+          $unset: { 'extractedData.__confirmLock': '' },
+        }
+      );
+
+      return res.status(201).json({
+        success: true,
+        message: 'Product and Warranty successfully created and linked to invoice document',
+        data: {
+          product,
+          warranty,
+          documentId: lockedDoc._id,
+        },
+      });
+    } catch (creationErr) {
+      // Release lock so user can fix input and retry if creation failed
+      await Document.updateOne(
+        { _id: lockedDoc._id },
+        { $unset: { 'extractedData.__confirmLock': '' } }
+      ).catch(() => {});
+      throw creationErr;
+    }
   } catch (error) {
     next(error);
   }
